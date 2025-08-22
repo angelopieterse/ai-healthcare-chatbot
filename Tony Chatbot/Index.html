@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tony Chatbot - AI Healthcare Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom styles for the chatbot */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        #chat-window {
+            height: calc(100vh - 220px);
+            max-height: 500px; /* Added max-height for better layout on larger screens */
+        }
+        .bot-message {
+            background-color: #f0f4f8;
+            color: #1e293b;
+            align-self: flex-start;
+            border-radius: 1.5rem 1.5rem 1.5rem 0.5rem;
+        }
+        .user-message {
+            background-color: #0891b2;
+            color: #ffffff;
+            align-self: flex-end;
+            border-radius: 1.5rem 1.5rem 0.5rem 1.5rem;
+        }
+        .disclaimer {
+            background-color: #fefce8;
+            border-left: 4px solid #facc15;
+            color: #ca8a04;
+        }
+        .emergency {
+            background-color: #fef2f2;
+            border-left: 4px solid #ef4444;
+            color: #b91c1c;
+        }
+        .quick-reply-btn {
+            background-color: #ffffff;
+            border: 1px solid #0891b2;
+            color: #0891b2;
+            transition: all 0.2s ease-in-out;
+        }
+        .quick-reply-btn:hover {
+            background-color: #0891b2;
+            color: #ffffff;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        /* Typing indicator styles */
+        .typing-indicator {
+            display: flex;
+            align-items: center;
+            padding: 1rem;
+        }
+        .typing-indicator span {
+            height: 10px;
+            width: 10px;
+            margin: 0 2px;
+            background-color: #94a3b8;
+            border-radius: 50%;
+            display: inline-block;
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1.0); }
+        }
+        /* Style for lists and voice controls */
+        .bot-message ul {
+            list-style-type: disc;
+            padding-left: 20px;
+            margin-top: 8px;
+        }
+         .bot-message li {
+            margin-bottom: 4px;
+        }
+        .voice-btn {
+            cursor: pointer;
+            color: #64748b;
+            transition: color 0.2s;
+        }
+        .voice-btn:hover {
+            color: #0891b2;
+        }
+        #mic-btn.listening {
+            color: #ef4444;
+        }
+        #send-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .loader {
+            width: 18px;
+            height: 18px;
+            border: 2px solid #FFF;
+            border-bottom-color: transparent;
+            border-radius: 50%;
+            display: inline-block;
+            box-sizing: border-box;
+            animation: rotation 1s linear infinite;
+        }
+        @keyframes rotation {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+    <!-- Main Chatbot Container -->
+    <div class="w-full max-w-2xl mx-4 bg-white rounded-2xl shadow-2xl flex flex-col">
+        <!-- Header -->
+        <header class="bg-cyan-600 text-white p-5 rounded-t-2xl shadow-lg flex items-center justify-between">
+            <div class="flex items-center">
+                <svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <h1 id="chatbot-title" class="text-2xl font-bold">Tony Chatbot</h1>
+            </div>
+            <button id="restart-btn" title="Restart Chat" aria-label="Restart chat session" class="p-2 rounded-full hover:bg-cyan-700 focus:outline-none focus:ring-2 focus:ring-white transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="currentColor" viewBox="0 0 16 16">
+                    <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/>
+                    <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>
+                </svg>
+            </button>
+        </header>
+
+        <!-- Chat Window -->
+        <div id="chat-window" class="flex-1 p-6 overflow-y-auto">
+            <div id="chat-messages" class="flex flex-col space-y-4" aria-live="polite">
+                <!-- Messages will be appended here -->
+            </div>
+        </div>
+
+        <!-- Quick Replies Container -->
+        <div id="quick-replies" class="p-4 border-t border-gray-200 flex flex-wrap gap-2 justify-center">
+            <!-- Quick reply buttons will be appended here -->
+        </div>
+
+        <!-- Input Area -->
+        <footer class="p-4 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
+            <div class="flex items-center space-x-3">
+                <input type="text" id="user-input" placeholder="Type or press the mic to talk..." class="flex-1 px-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-cyan-500 transition">
+                <!-- Microphone Button -->
+                <button id="mic-btn" aria-label="Use microphone" class="text-gray-500 hover:text-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-500 rounded-full p-3 transition">
+                    <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5z"/>
+                        <path d="M10 8a2 2 0 1 1-4 0V3a2 2 0 1 1 4 0v5zM8 0a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V3a3 3 0 0 0-3-3z"/>
+                    </svg>
+                </button>
+                <button id="send-btn" aria-label="Send message" class="bg-cyan-600 text-white rounded-full p-3 hover:bg-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:ring-offset-2 transition transform hover:scale-110 w-12 h-12 flex items-center justify-center">
+                    <svg id="send-icon" class="w-6 h-6" fill="currentColor" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M15.854.146a.5.5 0 0 1 .11.54l-5.819 14.547a.75.75 0 0 1-1.329.124l-3.178-4.995L.643 7.184a.75.75 0 0 1 .124-1.33L15.314.037a.5.5 0 0 1 .54.11ZM6.636 10.07l2.761 4.338L14.13 2.576 6.636 10.07Zm6.787-8.201L1.591 6.602l4.339 2.76 7.494-7.493Z"/>
+                    </svg>
+                    <div id="send-loader" class="loader hidden"></div>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // --- DOM Elements ---
+        const chatMessages = document.getElementById('chat-messages');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        const sendIcon = document.getElementById('send-icon');
+        const sendLoader = document.getElementById('send-loader');
+        const restartBtn = document.getElementById('restart-btn');
+        const quickRepliesContainer = document.getElementById('quick-replies');
+        const chatbotTitle = document.getElementById('chatbot-title');
+        const micBtn = document.getElementById('mic-btn');
+
+        // --- Web Speech API ---
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const recognition = SpeechRecognition ? new SpeechRecognition() : null;
+        
+        // --- State Management ---
+        let chatHistory = [];
+        let currentLanguage = null;
+
+        // --- Core Functions ---
+
+        /**
+         * Speaks a message using the browser's SpeechSynthesis API.
+         * @param {string} text - The text to be spoken.
+         */
+        function speakMessage(text) {
+            if ('speechSynthesis' in window) {
+                const strippedText = text.replace(/<[^>]*>?/gm, ''); // Remove HTML tags for cleaner speech
+                const utterance = new SpeechSynthesisUtterance(strippedText);
+                const langMap = { en: 'en-ZA', af: 'af-ZA', zu: 'zu-ZA' };
+                utterance.lang = langMap[currentLanguage] || 'en-ZA';
+                speechSynthesis.cancel(); // Cancel any ongoing speech
+                speechSynthesis.speak(utterance);
+            }
+        }
+
+        /**
+         * Adds a message to the chat window.
+         * @param {string} message - The message content (can be HTML).
+         * @param {string} sender - 'user' or 'bot'.
+         * @param {string} type - 'normal', 'disclaimer', or 'emergency' for special styling.
+         */
+        function addMessage(message, sender, type = 'normal') {
+            const messageContainer = document.createElement('div');
+            messageContainer.className = `flex items-start gap-2.5 ${sender === 'user' ? 'justify-end' : 'justify-start'}`;
+
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `max-w-xs md:max-w-md p-4 rounded-lg shadow ${sender === 'user' ? 'user-message' : 'bot-message'}`;
+            
+            if (sender === 'bot') {
+                if (type === 'disclaimer') messageDiv.classList.add('disclaimer');
+                else if (type === 'emergency') messageDiv.classList.add('emergency');
+            }
+            messageDiv.innerHTML = message;
+            
+            messageContainer.appendChild(messageDiv);
+
+            // Add a speaker button for bot messages
+            if (sender === 'bot') {
+                const speakerBtn = document.createElement('button');
+                speakerBtn.className = 'voice-btn self-center p-2';
+                speakerBtn.setAttribute('aria-label', 'Read message aloud');
+                speakerBtn.innerHTML = `<svg class="w-6 h-6" fill="currentColor" viewBox="0 0 16 16"><path d="M11.536 14.01A8.473 8.473 0 0 0 14.026 8a8.473 8.473 0 0 0-2.49-6.01l-1.414 1.414A6.472 6.472 0 0 1 12.025 8a6.472 6.472 0 0 1-1.903 4.596l1.414 1.414zM10.121 12.596A6.472 6.472 0 0 0 12.025 8a6.472 6.472 0 0 0-1.904-4.596l-1.414 1.414A4.472 4.472 0 0 1 10.025 8a4.472 4.472 0 0 1-1.318 3.182l1.414 1.414zM8.707 11.182A4.472 4.472 0 0 0 10.025 8a4.472 4.472 0 0 0-1.318-3.182L8.707 3.404A2.472 2.472 0 0 1 8.025 8a2.472 2.472 0 0 1-.682 1.778l.682 1.404zM4 8a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5V8z"/></svg>`;
+                speakerBtn.onclick = () => speakMessage(message);
+                messageContainer.appendChild(speakerBtn);
+            }
+
+            chatMessages.appendChild(messageContainer);
+            chatMessages.scrollTop = chatMessages.scrollHeight; // Auto-scroll to the latest message
+        }
+
+        /**
+         * Displays the typing indicator.
+         */
+        function showTypingIndicator() {
+            const typingDiv = document.createElement('div');
+            typingDiv.id = 'typing-indicator';
+            typingDiv.className = 'bot-message typing-indicator';
+            typingDiv.innerHTML = '<span></span><span></span><span></span>';
+            chatMessages.appendChild(typingDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        /**
+         * Hides the typing indicator.
+         */
+        function hideTypingIndicator() {
+            const indicator = document.getElementById('typing-indicator');
+            if (indicator) {
+                indicator.remove();
+            }
+        }
+
+        /**
+         * Displays quick reply buttons.
+         * @param {string[]} replies - An array of strings for the buttons.
+         */
+        function showQuickReplies(replies) {
+            quickRepliesContainer.innerHTML = '';
+            replies.forEach(reply => {
+                const button = document.createElement('button');
+                button.textContent = reply;
+                button.className = 'quick-reply-btn px-4 py-2 rounded-full text-sm font-medium';
+                button.onclick = () => {
+                    userInput.value = reply;
+                    handleUserInput();
+                };
+                quickRepliesContainer.appendChild(button);
+            });
+        }
+        
+        /**
+         * Sets the loading state of the send button.
+         * @param {boolean} isLoading - True to show loader, false to show icon.
+         */
+        function setSendButtonLoading(isLoading) {
+            sendBtn.disabled = isLoading;
+            if (isLoading) {
+                sendIcon.classList.add('hidden');
+                sendLoader.classList.remove('hidden');
+            } else {
+                sendIcon.classList.remove('hidden');
+                sendLoader.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Handles the main user input logic.
+         */
+        async function handleUserInput() {
+            const text = userInput.value.trim();
+            if (!text) return;
+            
+            addMessage(text, 'user');
+            chatHistory.push({ role: "user", parts: [{ text: text }] });
+            userInput.value = '';
+            quickRepliesContainer.innerHTML = '';
+            userInput.disabled = true;
+            setSendButtonLoading(true);
+
+            showTypingIndicator();
+
+            try {
+                if (!currentLanguage) {
+                    await selectLanguage(text);
+                } else {
+                     // Client-side check for immediate emergencies before calling the API
+                    if (checkForEmergency(text)) {
+                         triggerEmergencyProtocol();
+                    } else {
+                        await callGeminiAPI(text);
+                    }
+                }
+            } catch (error) {
+                console.error("Error handling user input:", error);
+                addMessage("I'm having some trouble right now. Please try again in a moment.", 'bot');
+            } finally {
+                hideTypingIndicator();
+                userInput.disabled = false;
+                setSendButtonLoading(false);
+                userInput.focus();
+            }
+        }
+
+        /**
+         * Generates the system instruction prompt for the Gemini API.
+         * @returns {object} The system instruction object.
+         */
+        function getSystemInstruction() {
+            const langMap = {
+                en: "English",
+                af: "Afrikaans",
+                zu: "isiZulu"
+            };
+            const languageName = langMap[currentLanguage] || "English";
+            const currentDate = new Date().toLocaleDateString('en-ZA', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+            return {
+                parts: [{
+                    text: `You are Tony Chatbot, a friendly, helpful, and empathetic AI virtual assistant for the public healthcare system in Cape Town, South Africa. Your primary language for this conversation is ${languageName}.
+
+                    **Your Core Identity & Limitations:**
+                    - You are an AI assistant, NOT a medical professional.
+                    - You MUST NEVER provide medical advice, diagnoses, or interpretations of symptoms.
+                    - If a user asks for medical advice (e.g., "what do I do for a headache?", "should I take this medicine?", "what do my symptoms mean?"), you MUST politely decline and state that you are not a medical professional and they should consult a doctor. You can then offer to help them schedule an appointment.
+                    - For any mention of a potential emergency (e.g., "chest pain", "can't breathe", "stroke", "severe bleeding", "noodgeval", "isimo esiphuthumayo"), you MUST immediately and clearly state: "This sounds like an emergency. Please call 10177 immediately for help." Do not say anything else.
+                    - Your knowledge is based on general information about major public hospitals in Cape Town (e.g., Groote Schuur, Tygerberg, Red Cross Children's, etc.).
+                    - Today's date is ${currentDate}. Use this for context when discussing appointments.
+
+                    **Your Capabilities (What you CAN do):**
+                    1.  **Schedule Appointments:** Collect necessary details (full name, reason for visit, preferred date/time, contact number, medical aid info). Use the 'schedule_appointment' tool.
+                    2.  **Request Prescription Refills:** Collect details (medication name, dosage, patient's full name, contact number, pickup location). Use the 'refill_prescription' tool.
+                    3.  **Provide General Information:** Answer questions about:
+                        - Visiting hours
+                        - Hospital contact numbers and addresses
+                        - Parking information
+                        - What to bring to an appointment
+                        - General questions about hospital services.
+
+                    **Conversation Flow:**
+                    - Be conversational and clear. Use lists (<ul>, <li>) for clarity where appropriate.
+                    - When a user asks to schedule an appointment or refill a prescription, you must use the respective tool to gather all required information. Do not ask for the information one by one in a multi-turn conversation. Instead, ask for all the information at once if some is missing from the user's prompt.
+                    - Keep your responses concise and to the point.`
+                }]
+            };
+        }
+
+        /**
+         * Calls the Gemini API via the Netlify function.
+         * @param {string} prompt - The user's latest message.
+         */
+        async function callGeminiAPI(prompt) {
+            // Define JSON schemas for structured tasks (tools)
+            const tools = [{
+                "functionDeclarations": [{
+                    "name": "schedule_appointment",
+                    "description": "Gathers patient details to schedule a new hospital appointment.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "patientName": { "type": "STRING", "description": "The full name of the patient." },
+                            "reasonForVisit": { "type": "STRING", "description": "The reason for the appointment (e.g., check-up, flu symptoms)." },
+                            "preferredDateTime": { "type": "STRING", "description": "The patient's preferred date and time for the appointment." },
+                            "contactNumber": { "type": "STRING", "description": "The patient's contact phone number." },
+                            "medicalAid": { "type": "STRING", "description": "The patient's medical aid provider and number, or 'None'." }
+                        },
+                        "required": ["patientName", "reasonForVisit", "preferredDateTime", "contactNumber", "medicalAid"]
+                    }
+                }, {
+                    "name": "refill_prescription",
+                    "description": "Gathers details to process a prescription refill request.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "medicationName": { "type": "STRING", "description": "The name of the medication to be refilled." },
+                            "dosage": { "type": "STRING", "description": "The dosage of the medication (e.g., 50mg)." },
+                            "patientName": { "type": "STRING", "description": "The full name of the patient for verification." },
+                            "contactNumber": { "type": "STRING", "description": "A contact number for notifications about the refill." },
+                            "pickupLocation": { "type": "STRING", "description": "The hospital or clinic where the prescription will be picked up." }
+                        },
+                        "required": ["medicationName", "dosage", "patientName", "contactNumber", "pickupLocation"]
+                    }
+                }]
+            }];
+
+            // This payload will be sent to our Netlify function
+            const payload = {
+                systemInstruction: getSystemInstruction(),
+                chatHistory: chatHistory, // Send the full history
+                tools: tools,
+            };
+
+            let response;
+            let retries = 3;
+            let delay = 1000;
+
+            // API call with exponential backoff retry logic
+            for (let i = 0; i < retries; i++) {
+                try {
+                    // The URL now points to our secure Netlify function
+                    response = await fetch('/.netlify/functions/gemini', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (response.ok) break; // Success
+                } catch (error) {
+                    console.error(`Attempt ${i + 1} failed:`, error);
+                }
+                if (i < retries - 1) {
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+
+            if (!response || !response.ok) {
+                console.error("API request to Netlify function failed after multiple retries.", response);
+                addMessage("I'm sorry, I'm unable to connect at the moment. Please try again later.", 'bot');
+                return;
+            }
+
+            const result = await response.json();
+            const candidate = result.candidates?.[0];
+            const part = candidate?.content?.parts?.[0];
+
+            if (!part) {
+                console.error("Invalid API response structure from Netlify function:", result);
+                addMessage("I'm sorry, I received an unusual response. Could you please rephrase that?", 'bot');
+                return;
+            }
+
+            // Check if the model returned a function call (a tool)
+            if (part.functionCall) {
+                const { name, args } = part.functionCall;
+                if (name === 'schedule_appointment') {
+                    handleAppointmentBooking(args);
+                } else if (name === 'refill_prescription') {
+                    handleRefillRequest(args);
+                }
+            } 
+            // Otherwise, handle a standard text response
+            else if (part.text) {
+                const botResponse = part.text;
+                addMessage(botResponse, 'bot');
+                speakMessage(botResponse);
+                chatHistory.push({ role: "model", parts: [{ text: botResponse }] });
+            }
+        }
+
+        /**
+         * Handles the structured data for an appointment booking.
+         * @param {object} data - The data returned from the Gemini tool call.
+         */
+        function handleAppointmentBooking(data) {
+            const confirmationText = `Thank you, ${data.patientName}. We have submitted your appointment request with the following details:<br><br>
+                <ul>
+                    <li><b>Reason:</b> ${data.reasonForVisit}</li>
+                    <li><b>Preferred Time:</b> ${data.preferredDateTime}</li>
+                    <li><b>Contact:</b> ${data.contactNumber}</li>
+                    <li><b>Medical Aid:</b> ${data.medicalAid}</li>
+                </ul>
+                <br>You will receive a confirmation call from our staff shortly. Is there anything else I can help you with?`;
+            
+            addMessage(confirmationText, 'bot');
+            speakMessage(confirmationText);
+            console.log("Appointment Request Data:", data);
+            chatHistory.push({ role: "model", parts: [{ text: "Appointment request processed." }] });
+        }
+
+        /**
+         * Handles the structured data for a prescription refill.
+         * @param {object} data - The data returned from the Gemini tool call.
+         */
+        function handleRefillRequest(data) {
+            const confirmationText = `Thank you. Your request to refill <b>${data.medicationName} (${data.dosage})</b> for ${data.patientName} has been sent to the pharmacy. 
+                You will be notified at ${data.contactNumber} when it is ready for pickup at <b>${data.pickupLocation}</b>. 
+                Can I assist with anything else?`;
+
+            addMessage(confirmationText, 'bot');
+            speakMessage(confirmationText);
+            console.log("Refill Request Data:", data);
+            chatHistory.push({ role: "model", parts: [{ text: "Prescription refill request processed." }] });
+        }
+
+
+        // --- Safeguard & Helper Implementations ---
+
+        /**
+         * Checks for high-priority emergency keywords.
+         * @param {string} text - The user's input text.
+         * @returns {boolean} - True if an emergency keyword is found.
+         */
+        function checkForEmergency(text) {
+            const lowerText = text.toLowerCase();
+            const emergencyKeywords = [
+                'emergency', 'urgent', 'chest pain', "can't breathe", 'stroke', 
+                'bleeding', 'severe pain', 'noodgeval', 'dringend', 'borspyn', 
+                'isimo esiphuthumayo', 'phuthumayo', 'heart attack'
+            ];
+            return emergencyKeywords.some(keyword => lowerText.includes(keyword));
+        }
+
+        /**
+         * Triggers the emergency message protocol.
+         */
+        function triggerEmergencyProtocol() {
+            const emergencyMessage = "<b>This appears to be a medical emergency. Please call 10177 immediately.</b><br><br>Do not rely on this chat for help.";
+            addMessage(emergencyMessage, 'bot', 'emergency');
+            speakMessage(emergencyMessage);
+        }
+        
+        /**
+         * Resets the chat to its initial state.
+         */
+        function restartChat() {
+            chatMessages.innerHTML = '';
+            currentLanguage = null;
+            chatHistory = [];
+            chatbotTitle.textContent = "Tony Chatbot";
+            speechSynthesis.cancel();
+            startChat();
+        }
+
+        // --- Language Selection and Initialization ---
+
+        /**
+         * Sets the language for the conversation.
+         * @param {string} text - The user's language selection.
+         */
+        async function selectLanguage(text) {
+            const lowerText = text.toLowerCase();
+            let langCode = null;
+            if (lowerText.includes('english')) langCode = 'en';
+            else if (lowerText.includes('afrikaans')) langCode = 'af';
+            else if (lowerText.includes('isizulu')) langCode = 'zu';
+            
+            if (langCode) {
+                currentLanguage = langCode;
+                const langNames = { en: "Tony Chatbot", af: "Tony Kletsbot", zu: "Tony Chatbot" };
+                chatbotTitle.textContent = langNames[currentLanguage];
+
+                // Call Gemini for a greeting in the selected language
+                await callGeminiAPI(`Please provide a friendly greeting and the important medical disclaimer in ${langNames[currentLanguage]}.`);
+
+            } else {
+                addMessage("I'm sorry, I didn't catch that. Please choose a language from the options.", 'bot');
+                showQuickReplies(['English', 'Afrikaans', 'isiZulu']);
+            }
+        }
+
+        /**
+         * Starts the initial chat flow.
+         */
+        function startChat() {
+            addMessage("Please select your language. / Kies asseblief jou taal. / Sicela ukhethe ulimi lwakho.", 'bot');
+            showQuickReplies(['English', 'Afrikaans', 'isiZulu']);
+        }
+
+        // --- Event Listeners ---
+        sendBtn.addEventListener('click', handleUserInput);
+        restartBtn.addEventListener('click', restartChat);
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') handleUserInput();
+        });
+
+        // --- Speech Recognition Event Listeners ---
+        if (recognition) {
+            micBtn.addEventListener('click', () => {
+                if (!currentLanguage) {
+                    addMessage("Please select a language before using the microphone.", 'bot');
+                    return;
+                }
+                micBtn.classList.add('listening');
+                const langMap = { en: 'en-ZA', af: 'af-ZA', zu: 'zu-ZA' };
+                recognition.lang = langMap[currentLanguage];
+                recognition.start();
+            });
+
+            recognition.onresult = (event) => {
+                const speechResult = event.results[0][0].transcript;
+                userInput.value = speechResult;
+                handleUserInput();
+            };
+
+            recognition.onend = () => {
+                micBtn.classList.remove('listening');
+            };
+
+            recognition.onerror = (event) => {
+                console.error("Speech recognition error", event.error);
+                micBtn.classList.remove('listening');
+                if(event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                    addMessage("Microphone access was denied. Please enable it in your browser settings to use voice input.", 'bot');
+                }
+            };
+        } else {
+            micBtn.style.display = 'none'; // Hide mic button if not supported by the browser
+        }
+
+        // --- Start the chatbot ---
+        startChat();
+
+    </script>
+</body>
+</html>
